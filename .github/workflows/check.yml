@@ -29,13 +29,24 @@ jobs:
           node-version: "24"
           cache: npm
       - name: Verify release number
-        if: github.event_name == 'push' && github.ref_type == 'tag'
         run: |
           node <<'NODE'
-          const tag=process.env.GITHUB_REF_NAME
-          const version=require('./src-tauri/tauri.conf.json').version
-          if (!/^v\d+\.\d+\.\d+$/.test(tag) || tag !== 'v'+version)
-            throw Error('Tag must be v'+version+' to match src-tauri/tauri.conf.json')
+          const version = require('./src-tauri/tauri.conf.json').version
+          const expected = 'v' + version
+          const lock = require('./package-lock.json')
+          for (const [file, value] of [
+            ['package.json', require('./package.json').version],
+            ['package-lock.json', lock.version],
+            ['package-lock.json root', lock.packages[''].version]
+          ]) {
+            if (value !== version) throw Error(file + ' has ' + value + ', expected ' + version)
+          }
+          console.log('Expected release tag: ' + expected)
+          if (process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF_TYPE === 'tag') {
+            const tag = process.env.GITHUB_REF_NAME
+            if (!/^v\d+\.\d+\.\d+$/.test(tag) || tag !== expected)
+              throw Error('Received tag ' + tag + ', expected ' + expected + ' from src-tauri/tauri.conf.json. Commit version changes before tagging.')
+          }
           NODE
       - name: Install Linux libraries
         run: |
