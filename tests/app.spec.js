@@ -8,7 +8,9 @@ async function login(p) {
   await p.locator(".gate button").click();
   await expect(p.locator("nav")).toBeVisible();
 }
-test.beforeEach(async ({ page: p }) => {
+test.beforeEach(async ({ page: p }, testInfo) => {
+  // Capture the app's timers before main.js registers its intervals.
+  if (testInfo.tags.includes("@clock")) await p.clock.install();
   p.on("dialog", (d) => d.accept());
   await p.goto("/");
   await login(p);
@@ -172,28 +174,29 @@ test("water, undo, goal, priority and review persist", async ({ page: p }) => {
   await click(p, "Next week");
   await expect(p.locator(".drinks .digits")).toContainText("0 / 1800 ml");
 });
-test("timer pauses, survives reload and logs one session", async ({
-  page: p,
-}) => {
-  await p.clock.install();
-  await click(p, "Timer settings");
-  await p.locator("[name=n0]").fill("1");
-  await click(p, "Save timer");
-  await click(p, "Start focus");
-  await p.clock.fastForward(15000);
-  await click(p, "Tasks");
-  await click(p, "Pause");
-  const time = await p.locator("[data-clock]").innerText();
-  await p.clock.fastForward(120000);
-  await expect(p.locator("[data-clock]")).toHaveText(time);
-  await click(p, "Resume");
-  await p.reload();
-  await login(p);
-  await p.clock.fastForward(65000);
-  await expect(p.getByText(/1 completed · 1 min/)).toBeVisible();
-  await click(p, "Skip break");
-  await expect(p.locator("[data-clock]")).toHaveText("01:00");
-});
+test(
+  "timer pauses, survives reload and logs one session",
+  { tag: "@clock" },
+  async ({ page: p }) => {
+    await click(p, "Timer settings");
+    await p.locator("[name=n0]").fill("1");
+    await click(p, "Save timer");
+    await click(p, "Start focus");
+    await p.clock.fastForward(15000);
+    await click(p, "Tasks");
+    await click(p, "Pause");
+    const time = await p.locator("[data-clock]").innerText();
+    await p.clock.fastForward(120000);
+    await expect(p.locator("[data-clock]")).toHaveText(time);
+    await click(p, "Resume");
+    await p.reload();
+    await login(p);
+    await p.clock.fastForward(65000);
+    await expect(p.getByText(/1 completed · 1 min/)).toBeVisible();
+    await click(p, "Skip break");
+    await expect(p.locator("[data-clock]")).toHaveText("01:00");
+  },
+);
 test("upgrade a v1.1 planner and round-trip new data", async ({ page: p }) => {
   const legacy = {
     version: 1,
@@ -285,11 +288,16 @@ test("motion on all tabs and reduced motion", async ({ page: p }) => {
   await click(p, "Notes");
   await expect(p.locator(".land.live")).toHaveCount(0);
 });
-test("idle lock hides open forms", async ({ page: p }) => {
-  await p.clock.install();
+test("idle lock hides open forms", { tag: "@clock" }, async ({ page: p }) => {
   await click(p, "New");
-  await p.clock.fastForward(16 * 60000);
+  const form = p.locator("dialog[open]");
+  await expect(form).toBeVisible();
+  await p.clock.fastForward(14 * 60000);
+  await expect(form).toBeVisible();
+  // Cross the 15-minute deadline and allow for the 5-second polling interval.
+  await p.clock.fastForward(70_000);
   await expect(p.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(form).toHaveCount(0);
   await expect(p.locator("nav")).toHaveCount(0);
 });
 test("restore an encrypted export into a different vault", async ({
