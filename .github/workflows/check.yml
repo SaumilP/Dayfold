@@ -169,8 +169,23 @@ jobs:
       - name: Verify both Mac architectures and disk image
         if: runner.os == 'macOS'
         run: |
-          lipo -verify_arch arm64 x86_64 "src-tauri/target/$TARGET/release/dayfold"
+          set -euo pipefail
+
+          BINARY="src-tauri/target/$TARGET/release/dayfold"
+
+          echo "Checking compiled binary..."
+          test -f "$BINARY"
+
+          echo "Detected architectures:"
+          lipo -archs "$BINARY"
+
+          echo "Verifying Apple Silicon and Intel support..."
+          lipo "$BINARY" -verify_arch arm64 x86_64
+
+          echo "Verifying DMG integrity..."
           hdiutil verify installers/*.dmg
+
+          echo "macOS verification completed successfully."
       - name: Verify Windows installer headers
         if: runner.os == 'Windows'
         run: |
