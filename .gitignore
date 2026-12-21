@@ -10,3 +10,4 @@ playwright-report/
 Dayfold*.json
 planner.json
 .env*
+!.github/workflows/*.yml
